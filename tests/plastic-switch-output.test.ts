@@ -15,15 +15,15 @@ const header=(b="/main/source",r=repo,s=server)=>`${b}@${r}@${s} (cs:123 - head)
 const pending=(kind="")=>["STATUS","123",repo,server].join(us)+"\r\n"+(kind?kind.split(",").map((k,i)=>[k,join(cwd,`fixture-${i}.txt`),"False",k==="PR"||k==="AD"?"-1":"125","NO_MERGES"].join(us)+"\r\n").join(""):"");
 type Slot={out?:string|Buffer;err?:string;code?:number;noSpawn?:boolean;stall?:boolean;throws?:boolean;streamError?:boolean};
 async function invoke(args:Record<string,unknown>,slots:Slot[],core=false,registered=false){
- const calls:string[][]=[],children:any[]=[];const controller=new AbortController();
+ const calls:string[][]=[],children:any[]=[],kills:string[]=[];const controller=new AbortController();
  const deps={timeoutMs:15,abortKillDelayMs:2,spawn:((_:string,argv:string[])=>{
   calls.push([...argv]);const slot=slots.shift();assert(slot,"Unexpected source command "+JSON.stringify(argv));if(slot.throws)throw Object.assign(Error("Private launch detail"),{code:"ENOENT"});
-  const c=Object.assign(new EventEmitter(),{stdout:new PassThrough(),stderr:new PassThrough(),kill(){return false;}});children.push(c);
+  const c=Object.assign(new EventEmitter(),{stdout:new PassThrough(),stderr:new PassThrough(),kill(signal: string){kills.push(signal);return false;}});children.push(c);
   queueMicrotask(()=>{if(!slot.noSpawn)c.emit("spawn");if(slot.stall)return;if(slot.streamError)c.stdout.destroy(Error("Private stream detail"));else c.stdout.end(slot.out??"");c.stderr.end(slot.err??"");c.emit("close",slot.code??0,null);});return c;
  }) as any};
  const result=await runWithAbortSignal(controller.signal,()=>registered?tools.get("plastic_switchBranch")!.execute("behind-head",{...args,workdir:cwd},undefined,undefined,{cwd}):core?switchBranch.execute({...args,workdir:cwd} as any):executeSwitchOutput({...args,workdir:cwd}),deps);
  if(!core){const r=result as any;assert(Check(switchOutputSchema,r.structuredContent));assert(validateSwitchOutput(r.structuredContent));assert.equal(r.isError,!r.structuredContent.ok);assert.deepEqual(r.details,{});assert(!JSON.stringify(r.structuredContent).includes("Private stream detail"));}
- return {result:result as any,calls,children};
+ return {result:result as any,calls,children,kills};
 }
 const empty=await executeSwitchOutput({});assert(empty.isError);assert(validateSwitchOutput(empty.structuredContent));
 assert(!validateSwitchOutput({...empty.structuredContent,foreign:true}));
@@ -64,6 +64,26 @@ const tools=await loadRegisteredTools();assert.deepEqual(tools.get("plastic_swit
  }
  const shelf=await invoke({branch:"/main/target",pendingChanges:"shelve"},[{out:header()},{out:pending("CH")},{out:"Some genuine-looking shelf text"},{out:""},{out:header("/main/target")}]);assert.equal(shelf.result.structuredContent.outcome,"switched");assert.equal(shelf.result.structuredContent.data.observedShelveset,null);assert.equal(shelf.calls.length,5);
  const emptyError=`Error: There are no changes in the workspace ${cwd}\r\n`;
+ const overflow = { out: "x".repeat(65537), err: "y".repeat(16385) };
+ for (const [args, slots, lastCommand] of [
+  [{ branch: "/main/target" }, [...clean(), overflow], "switch"],
+  [{ branch: "/main/target", pendingChanges: "shelve" }, [{ out: header() }, { out: pending("CH") }, overflow], "shelveset"],
+  [{ branch: "/main/target", pendingChanges: "shelve" }, [{ out: header() }, { out: pending("CH") }, { ...overflow, err: emptyError, code: 1 }], "shelveset"],
+ ] as const) {
+  const r = await invoke(args, [...slots]);
+  const dto = r.result.structuredContent;
+  assert.deepEqual(r.kills, []);
+  assert.deepEqual(r.calls.map(a => a[0]), ["status", "status", lastCommand]);
+  assert.equal(dto.outcome, "uncertain");
+  assert.equal(dto.data.steps[2].capture.truncated, true);
+  assert.equal(dto.data.steps[2].attempt.exitCode, "code" in slots[2]! ? slots[2]!.code : 0);
+  assert.equal(dto.data.pendingRecovery, null);
+  assert.equal(dto.data.branchAfter, null);
+ }
+ const oversizedRead = await invoke({ branch: "/main/target" }, [{ out: header() }, { out: "x".repeat(1048577) }]);
+ assert.deepEqual(oversizedRead.calls.map(a => a[0]), ["status", "status"]);
+ assert.deepEqual(oversizedRead.kills, ["SIGTERM"]);
+ assert.equal(oversizedRead.result.structuredContent.data.effect, "not-attempted");
  const recovered=await invoke({branch:"/main/target",pendingChanges:"shelve"},[{out:header()},{out:pending("CH")},{err:emptyError,code:1},{out:pending("PR")},{out:""},{out:header("/main/target")}]);assert(recovered.result.isError);assert.equal(recovered.result.structuredContent.data.usedNoChangesShelveRecovery,true);assert.equal(recovered.result.structuredContent.data.effect,"uncertain");assert.equal(recovered.calls.length,6);
  for(const recovery of [{err:"Private permission detail",code:1},{out:""},{out:"FOREIGN"},{out:pending("CH")}]){
   const r=await invoke({branch:"/main/target",pendingChanges:"shelve"},[{out:header()},{out:pending("CH")},{err:emptyError,code:1},recovery]);assert(r.result.isError);assert.equal(r.result.structuredContent.data.usedNoChangesShelveRecovery,false);assert.equal(r.calls.length,4);assert(!r.calls.some(a=>a[0]==="switch"));

@@ -7,6 +7,10 @@ and this project follows semantic versioning for public package releases.
 
 ## Unreleased
 
+### Fixed
+
+- Keep add, undo, branch creation, delete/change conflict resolution, branch switch and auto-shelve, and server merge apply running after their log retention caps are reached. Incomplete logs still do not verify the operation’s effects or authorize follow-on mutations.
+
 ## [0.12.1] - 2026-11-30
 
 ### Fixed

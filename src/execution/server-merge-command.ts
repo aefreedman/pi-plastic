@@ -7,7 +7,7 @@ export type MergeCapture = { stdoutBytes: number; stderrBytes: number; stdoutRet
 export const emptyMergeAttempt = (): MergeAttempt => ({ state: "not-attempted", terminal: "not-observed", exitCode: null, aborted: false, timedOut: false });
 export type ServerCommandObservation = { attempt: MergeAttempt; capture: MergeCapture; stdout: string | null; stderr: string | null; failed: boolean };
 /** Selected-tool byte capture; never retries, changes encoding, or discards effect uncertainty. */
-export async function captureServerMergeCommand(args: string[], timeoutMs: number): Promise<ServerCommandObservation> {
+export async function captureServerMergeCommand(args: string[], timeoutMs: number, onOverflow: "terminate" | "drain" = "terminate"): Promise<ServerCommandObservation> {
     const attempt = emptyMergeAttempt();
     const capture: MergeCapture = { stdoutBytes: 0, stderrBytes: 0, stdoutRetainedBytes: 0, stderrRetainedBytes: 0, truncated: false, complete: false, validUtf8: false };
     const result: ServerCommandObservation = { attempt, capture, stdout: null, stderr: null, failed: false };
@@ -36,7 +36,10 @@ export async function captureServerMergeCommand(args: string[], timeoutMs: numbe
                 if (!(chunk instanceof Uint8Array)) { failed = true; terminate(); return; }
                 capture[name === "stdout" ? "stdoutBytes" : "stderrBytes"] += chunk.byteLength;
                 const available = cap - length;
-                if (chunk.byteLength > available) { capture.truncated = true; terminate(); }
+                if (chunk.byteLength > available) {
+                    capture.truncated = true;
+                    if (onOverflow === "terminate") terminate();
+                }
                 if (available > 0) { const part = Buffer.from(chunk.subarray(0, available)); parts.push(part); length += part.length; }
             };
             const error = () => { failed = true; terminate(); finish(); };

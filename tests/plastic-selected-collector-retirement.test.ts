@@ -1,9 +1,11 @@
 import { syntheticClearMarkerRead } from "./synthetic-marker-read";
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { captureNativeMutation as captureCheckinCommand } from "../src/execution/native-mutation-command";
 import { captureBranchCreateCommand } from "../src/execution/branch-create-command";
+import { captureServerMergeCommand } from "../src/execution/server-merge-command";
 import { captureSwitchCommand } from "../src/execution/switch-command";
 import { captureUpdateCommand } from "../src/execution/update-command";
 import { captureAddCommand } from "../src/execution/add-command";
@@ -16,7 +18,7 @@ import { validateCheckinOutput } from "../src/pi/checkin-output";
 import { validateBranchCreateOutput } from "../src/pi/branch-create-output";
 import {executeObjectDeleteOutput,validateObjectDeleteOutput} from "../src/pi/object-delete-output";
 
-const modes = ["timeout-false-kill","timeout-thrown-kill","timeout-default-grace","abort-no-terminal","missing-spawn","terminal-open-pipes","capture-overflow","stream-error","repeated-errors"] as const;
+const modes = ["timeout-false-kill","timeout-thrown-kill","timeout-default-grace","abort-no-terminal","missing-spawn","terminal-open-pipes","overflow-then-timeout","overflow-then-abort","stream-error","repeated-errors"] as const;
 const cwd = "C:\\Example\\workspace";
 for (const capture of [captureCheckinCommand,captureBranchCreateCommand,captureSwitchCommand,captureUpdateCommand,captureAddCommand,captureUndoCommand,captureRemovalCommand,captureWorkspaceMergeCommand]) {
   for (const mode of modes) {
@@ -25,18 +27,24 @@ for (const capture of [captureCheckinCommand,captureBranchCreateCommand,captureS
     const add = controller.signal.addEventListener.bind(controller.signal), remove = controller.signal.removeEventListener.bind(controller.signal);
     controller.signal.addEventListener = ((...args: Parameters<typeof add>) => { signalHandlers++; return add(...args); }) as typeof add;
     controller.signal.removeEventListener = ((...args: Parameters<typeof remove>) => { signalHandlers--; return remove(...args); }) as typeof remove;
+    const overflow = mode === "overflow-then-timeout" || mode === "overflow-then-abort";
+    // The mixed-use collectors retain read-side termination unless explicitly opted into draining.
+    const drains = capture !== captureBranchCreateCommand && capture !== captureSwitchCommand;
     const child = Object.assign(new EventEmitter(), { stdout:new PassThrough(),stderr:new PassThrough(),kill(signal:string) { kills.push(signal); if (mode === "timeout-thrown-kill") throw Error("synthetic kill failure"); return false; } });
     const deps = {
       spawn: (() => { dispatches++; queueMicrotask(() => {
         if (mode !== "missing-spawn") child.emit("spawn");
         child.stdout.write(Buffer.from("é-é-日本-😀"));
         if (mode === "terminal-open-pipes") child.emit("close",0,null);
-        if (mode === "capture-overflow") child.stdout.write(Buffer.alloc(65537,120));
+        if (overflow) {
+          child.stdout.write(Buffer.alloc(65537, 120));
+          assert.deepEqual(kills, drains ? [] : ["SIGTERM"], "Check for a kill before the deadline or cancellation");
+        }
         if (mode === "stream-error") child.stdout.emit("error",Error("synthetic stream failure"));
         if (mode === "repeated-errors") for (let i=0;i<3;i++) {
           child.emit("error",Error("synthetic process failure")); child.stdout.emit("error",Error("synthetic stream failure")); child.stderr.emit("error",Error("synthetic stream failure"));
         }
-        if (mode === "abort-no-terminal") controller.abort();
+        if (mode === "abort-no-terminal" || mode === "overflow-then-abort") controller.abort();
       }); return child; }) as any,
       setTimeout: ((cb: () => void, delay: number) => { budgets.push(delay); const t = setTimeout(cb,Math.min(delay,3)); timers.add(t); return t; }) as any,
       clearTimeout: ((t:NodeJS.Timeout) => { clearTimeout(t); timers.delete(t); }) as any,
@@ -51,11 +59,12 @@ for (const capture of [captureCheckinCommand,captureBranchCreateCommand,captureS
     assert.equal(observation.attempt.state,mode === "missing-spawn"?"unknown":"started");
     assert.equal(observation.attempt.terminal,mode === "terminal-open-pipes"?"observed":"not-observed");
     assert.equal(observation.attempt.exitCode,mode === "terminal-open-pipes"?0:null);
-    assert.equal(observation.attempt.aborted,mode === "abort-no-terminal");
+    assert.equal(observation.attempt.aborted,mode === "abort-no-terminal" || mode === "overflow-then-abort");
+    if (mode === "overflow-then-timeout" && drains) assert.equal(observation.attempt.timedOut, true);
     assert.deepEqual(kills,mode === "terminal-open-pipes"?[]:["SIGTERM","SIGKILL"]);
     assert.deepEqual(budgets,mode === "timeout-default-grace"?[30000,5000,5000]:[30000,3,3],"Original command deadline, TERM grace, same post-KILL drain grace; no reset");
-    assert.equal(observation.capture.stdoutRetainedBytes,mode === "capture-overflow"?65536:Buffer.byteLength("é-é-日本-😀"));
-    assert.equal(observation.capture.truncated,mode === "capture-overflow");
+    assert.equal(observation.capture.stdoutRetainedBytes,overflow?65536:Buffer.byteLength("é-é-日本-😀"));
+    assert.equal(observation.capture.truncated,overflow);
     assert(observation.capture.stdoutBytes >= observation.capture.stdoutRetainedBytes);
     assert.equal(timers.size,0); assert.equal(signalHandlers,0); assert(child.stdout.destroyed && child.stderr.destroyed);
     for (const emitter of [child,child.stdout,child.stderr]) {
@@ -77,6 +86,46 @@ for (const capture of [captureCheckinCommand,captureBranchCreateCommand,captureS
   const complete = await runWithAbortSignal(undefined,()=>capture(["synthetic"],cwd),{spawn:(() => {queueMicrotask(()=>{normal.emit("spawn");normal.stdout.end("ok");normal.stderr.end();normal.emit("close",0,null);});return normal;}) as any});
   assert(complete.capture.complete);
   for (const emitter of [normal,normal.stdout,normal.stderr]) for (const event of ["spawn","data","close","end","error"]) assert.equal(emitter.listenerCount(event),0);
+}
+
+// Exercise real OS pipes and natural exits with a deterministic child instead of cm.
+const mutationCollectors = {
+  add: () => captureAddCommand(["add"]),
+  undo: () => captureUndoCommand(["undo"]),
+  removal: () => captureRemovalCommand(["rm"]),
+  branchCreate: () => captureBranchCreateCommand(["branch", "create"], undefined, undefined, "drain"),
+  switch: () => captureSwitchCommand(["switch"], undefined, undefined, "drain"),
+  serverMerge: () => captureServerMergeCommand(["merge"], 30000, "drain"),
+};
+for (const [name, capture] of Object.entries(mutationCollectors)) {
+  for (const exitCode of [0, 7]) {
+    const script = `
+      process.stdout.write("x".repeat(65537), () => {
+        process.stderr.write("y".repeat(16385), () => {
+          process.stdout.write("stdout tail", () => {
+            process.stderr.write("stderr tail", () => { process.exitCode = ${exitCode}; });
+          });
+        });
+      });
+    `;
+    const kills: string[] = [];
+    const observation = await runWithAbortSignal(undefined, capture, {
+      spawn: (_cmd, _argv, options) => {
+        const child = spawn(process.execPath, ["-e", script], options);
+        const kill = child.kill.bind(child);
+        child.kill = signal => { kills.push(String(signal)); return kill(signal); };
+        return child;
+      },
+    });
+    assert.deepEqual(kills, [], name);
+    assert.equal(observation.failed, false, name);
+    assert.deepEqual(observation.attempt, { state: "started", terminal: "observed", exitCode, aborted: false, timedOut: false }, name);
+    assert.deepEqual(observation.capture, {
+      stdoutBytes: 65537 + "stdout tail".length, stderrBytes: 16385 + "stderr tail".length,
+      stdoutRetainedBytes: 65536, stderrRetainedBytes: 16384,
+      truncated: true, complete: false, validUtf8: true,
+    }, name);
+  }
 }
 
 for(const action of ["shelveset-delete","code-review-delete"]as const)for(const mode of ["timeout","terminal-open-pipes","abort","throw-kill"]){
@@ -112,4 +161,4 @@ if (process.platform === "win32") {
     }
   }
 }
-console.log("PASS: eight selected collectors finite retirement, truthful missing/genuine terminal facts, false/thrown kills, abort/missing spawn/open pipes/partial overflow/stream errors, immutable late events, inert sinks, complete normal cleanup and native uncertainty/no retry");
+console.log("PASS: bounded collector retirement, abort/timeout after overflow, unchanged read kills, six mutating collectors drain both real pipes to natural exit, and no mutation retry");

@@ -60,7 +60,7 @@ export async function assembleBranchCreateReceipt(input: unknown): Promise<Branc
         if (argv.length > 8 || argv.some(s => s.length > 8192) || Buffer.byteLength(JSON.stringify(argv), "utf8") > 65536) throw new BranchCreateInputError("Branch creation argv exceeds the aggregate bound.");
         data.resolvedTarget = target; data.command = argv;
         stage = "create";
-        const obs = await captureBranchCreateCommand(argv, r.workdir);
+        const obs = await captureBranchCreateCommand(argv, r.workdir, undefined, "drain");
         data.attempt = obs.attempt; data.capture = obs.capture;
         completeness.capture = obs.capture.complete ? "complete" : "incomplete";
         if (["not-attempted", "not-started"].includes(obs.attempt.state)) return finish("failed", obs.attempt.aborted ? "aborted" : "launch_failed");

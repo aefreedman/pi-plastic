@@ -27,7 +27,7 @@ export async function assembleSwitchReceipt(input: unknown): Promise<SwitchRecei
         const mutation = name === "shelve" || name === "switch";
         const s: SwitchStep = { name, argv: [...argv], attempt: { ...emptySwitchAttempt(), state:"unknown" }, capture: { stdoutBytes:0,stderrBytes:0,stdoutRetainedBytes:0,stderrRetainedBytes:0,truncated:false,complete:false,validUtf8:false }, evidence:"unadmitted", effect:mutation?"uncertain":"not-attempted", branch:null,summary:null,records:0 };
         data.steps.push(s);
-        const o = await captureSwitchCommand(argv, data.workdir!);
+        const o = await captureSwitchCommand(argv, data.workdir!, undefined, mutation ? "drain" : "terminate");
         s.attempt = o.attempt; s.capture = o.capture;
         if (mutation) {
             s.effect = ["not-attempted","not-started"].includes(o.attempt.state) ? "not-attempted" : "uncertain";

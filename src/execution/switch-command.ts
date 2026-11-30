@@ -9,7 +9,7 @@ export type SwitchCommandObservation = { attempt: SwitchAttempt; capture: Switch
 // Forced-retirement guards have no per-command state or retained buffers.
 const ignoreRetiredError = () => {};
 /** Selected-tool byte capture; never retries, changes encoding, or discards effect uncertainty. */
-export async function captureSwitchCommand(args: string[], workdir?: string, timeoutMs = 30000): Promise<SwitchCommandObservation> {
+export async function captureSwitchCommand(args: string[], workdir?: string, timeoutMs = 30000, onOverflow: "terminate" | "drain" = "terminate"): Promise<SwitchCommandObservation> {
     const attempt = emptySwitchAttempt();
     const capture: SwitchCapture = { stdoutBytes: 0, stderrBytes: 0, stdoutRetainedBytes: 0, stderrRetainedBytes: 0, truncated: false, complete: false, validUtf8: false };
     const result: SwitchCommandObservation = { attempt, capture, stdout: null, stderr: null, failed: false };
@@ -59,7 +59,10 @@ export async function captureSwitchCommand(args: string[], workdir?: string, tim
                 const key = name === "stdout" ? "stdoutBytes" : "stderrBytes";
                 capture[key] = Math.min(Number.MAX_SAFE_INTEGER, capture[key] + chunk.byteLength);
                 const available = cap - length;
-                if (chunk.byteLength > available) { capture.truncated = true; terminate(); }
+                if (chunk.byteLength > available) {
+                    capture.truncated = true;
+                    if (onOverflow === "terminate") terminate();
+                }
                 if (available > 0) { const part = Buffer.from(chunk.subarray(0, available)); parts.push(part); length += part.length; }
             };
             const error = () => { if (retired || finalized) return; failed = true; terminate(); finish(); };

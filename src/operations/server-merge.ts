@@ -127,7 +127,7 @@ export async function assembleServerMergeReceipt(input: unknown): Promise<MergeR
             } catch { return finish("failed", "input", "invalid_request", "Resolution inputs changed or became unavailable before merge dispatch."); }
         }
         stage = "merge";
-        const obs = await captureServerMergeCommand(command, SERVER_MERGE_COMMAND_TIMEOUT_MS); data.attempt = obs.attempt; data.capture.merge = obs.capture;
+        const obs = await captureServerMergeCommand(command, SERVER_MERGE_COMMAND_TIMEOUT_MS, data.mode === "apply" ? "drain" : "terminate"); data.attempt = obs.attempt; data.capture.merge = obs.capture;
         completeness.capture = obs.capture.complete ? "complete" : "incomplete";
         if (obs.attempt.state === "not-attempted" || obs.attempt.state === "not-started") return finish("failed", "merge", obs.attempt.aborted ? "aborted" : "launch_failed");
         const parsed = parseServerMergeOutput(obs.stdout ?? "", seps, data.mode);

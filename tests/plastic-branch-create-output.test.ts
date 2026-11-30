@@ -16,14 +16,14 @@ assert(Check(branchCreateOutputSchema, fixture)); assert(validateBranchCreateOut
 const input = { branch: "/main/résumé-é-日本-😀", comment: "Fixture résumé 日本 😀", workdir: "C:/fictional/workspace" };
 type Scenario = { output?: string | Buffer; stderr?: string; code?: number | null; signal?: string; launch?: "sync" | "async"; abort?: boolean; preAbort?: boolean; timeout?: boolean; ignoreTerm?: boolean; decoded?: boolean; lateError?: boolean; streamError?: boolean; status?: string; compact?: string; parentFail?: boolean; missingSpawn?: boolean };
 async function invoke(s: Scenario = {}, args: unknown = input, core = false, registered = false) {
-    const calls: string[][] = [], children: any[] = [], timers: any[] = [];
+    const calls: string[][] = [], kills: string[] = [], children: any[] = [], timers: any[] = [];
     const controller = new AbortController();
     if (s.preAbort) controller.abort();
     const spawn = ((_: string, argv: string[], options: any) => {
         assert.equal(options.cwd, (args as any)?.workdir ?? process.cwd());
         assert.equal(options.shell, false); calls.push(argv);
         if (s.launch === "sync" && argv[0] === "branch") throw Error("private native failure");
-        const c = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stderr: new PassThrough(), kill(signal: string) { if (s.ignoreTerm && signal === "SIGTERM") return true; queueMicrotask(() => { c.stdout.end(); c.stderr.end(); c.emit("close", null, signal); }); return true; } });
+        const c = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stderr: new PassThrough(), kill(signal: string) { kills.push(signal); if (s.ignoreTerm && signal === "SIGTERM") return true; queueMicrotask(() => { c.stdout.end(); c.stderr.end(); c.emit("close", null, signal); }); return true; } });
         children.push(c);
         if (s.decoded) c.stdout.setEncoding("utf8");
         queueMicrotask(() => {
@@ -50,12 +50,21 @@ async function invoke(s: Scenario = {}, args: unknown = input, core = false, reg
     assert.deepEqual(r.details, {}); assert.equal(r.isError, !r.structuredContent.ok);
     assert(r.content[0]!.text.length <= 24000); assert(Buffer.byteLength(JSON.stringify(r.structuredContent)) <= 131072);
     assert.doesNotMatch(JSON.stringify(r.structuredContent), /private native|private stream/);
-    return { calls, result: r, dto: r.structuredContent };
+    return { calls, kills, result: r, dto: r.structuredContent };
 }
 {
 let r = await invoke(); assert(r.dto.ok, JSON.stringify(r.dto)); assert.equal(r.dto.outcome, "command-completed"); assert.equal(r.dto.data.effect, "not-proven"); assert.equal(r.dto.data.observedCreatedIdentity, null); assert.deepEqual(r.calls, [["branch", "create", input.branch, `-c=${input.comment}`]]);
 for (const output of ["", "Unknown creation text", "Created branch 9007199254740993", "Created /different@repo@server\nError: contradictory", "é-é-日本-😀"]) { r = await invoke({ output }); assert(r.dto.ok); assert.equal(r.dto.data.observedCreatedIdentity, null); }
 for (const s of [{ code: 1 }, { code: null }, { signal: "SIGTERM" }, { stderr: "private native failure" }, { output: Buffer.from([255]) }, { output: "x".repeat(65537) }, { stderr: "x".repeat(16385) }, { decoded: true }, { missingSpawn: true }, { lateError: true }, { streamError: true }, { abort: true }, { timeout: true }, { timeout: true, ignoreTerm: true }] as Scenario[]) { r = await invoke(s); assert.equal(r.dto.outcome, "uncertain"); assert.equal(r.dto.data.effect, "uncertain"); assert.equal(r.calls.length, 1); }
+r = await invoke({ output: "x".repeat(65537), stderr: "y".repeat(16385) });
+assert.deepEqual(r.kills, []);
+assert.equal(r.dto.outcome, "uncertain");
+assert.equal(r.dto.data.attempt.exitCode, 0);
+assert.equal(r.dto.data.capture?.truncated, true);
+r = await invoke({ status: "x".repeat(65537) }, { ...input, branch: "child" });
+assert.deepEqual(r.kills, ["SIGTERM"]);
+assert.deepEqual(r.calls, [["status"]]);
+assert.equal(r.dto.data.effect, "not-attempted");
 for (const s of [{ launch: "sync" }, { launch: "async" }, { preAbort: true }] as Scenario[]) { r = await invoke(s); assert.equal(r.dto.outcome, "failed"); assert.equal(r.dto.data.effect, "not-attempted"); }
 for (const args of [{}, { ...input, extra: true }, { ...input, branch: " " }, { ...input, branch: "x".repeat(4097) }, { ...input, comment: "bad\uD800" }, { ...input, comment: " " }, { ...input, commentsFile: "comment.txt" }, { ...input, changeset: "cs:1", label: "lb:v1" }, { ...input, allowRootBranch: "true" }, { ...input, branch: "/root" }]) { r = await invoke({}, args); assert(!r.dto.ok); assert.equal(r.calls.length, 0); }
 r = await invoke({}, { ...input, branch: "child", parent: "/release", changeset: "cs:9007199254740993", comment: undefined, commentsFile: "fixture-comment.txt" }); assert(r.dto.ok); assert.equal(r.dto.data.parentResolution.basis, "explicit"); assert.deepEqual(r.calls, [["branch", "create", "/release/child", "--changeset=cs:9007199254740993", "-commentsfile=fixture-comment.txt"]]);
