@@ -7,9 +7,15 @@ and this project follows semantic versioning for public package releases.
 
 ## Unreleased
 
+## [0.12.1] - 2026-11-30
+
 ### Fixed
 
 - Keep `cm update` running and drain both streams after the log retention caps are reached. Report output truncation separately from native completion and unverified workspace state.
+
+### Validation
+
+- Refresh the development and host validation baseline to Pi 1.7.0.
 
 ## [0.12.0] - 2026-11-20
 
