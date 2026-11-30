@@ -774,7 +774,14 @@ await writeFile(modifierPath, `export default function(pi) {
   const ur=await updateRun("content-only","codemode",{code:"text(await tools.plastic_update({}));"});assert.equal(ur.children[0].result.structuredContent,undefined);assert.match(text(ur.parent),/foreign replacement/);
   for(const mode of ["failed","invalid-utf8","overflow","warning"]){
     const r=await updateRun("update-"+mode,"codemode",{code:"text(await tools.plastic_update({}));"},mode),d=r.children[0].result.structuredContent;
-    assert(validateUpdateOutput(d));assert.equal(d.ok,mode==="warning");assert.deepEqual(names(r),["update"]);assert.equal(r.parent.details.calls[0].status,mode==="warning"?"ok":"error");assert.doesNotMatch(JSON.stringify(d),/PRIVATE_HOST_DIAGNOSTIC/);
+    const completed = mode === "warning" || mode === "overflow";
+    assert(validateUpdateOutput(d));assert.equal(d.ok,completed);assert.deepEqual(names(r),["update"]);assert.equal(r.parent.details.calls[0].status,completed?"ok":"error");assert.doesNotMatch(JSON.stringify(d),/PRIVATE_HOST_DIAGNOSTIC/);
+    if (mode === "overflow") {
+      assert.equal(d.data.capture.truncated, true);
+      assert.equal(d.completeness.capture, "incomplete");
+      assert.equal(d.data.attempt.exitCode, 0);
+      assert.equal(d.data.verification, "unverified");
+    }
   }
   assert.deepEqual(session.getToolDefinition("plastic_add").outputSchema,addOutputSchema);
   const addRequest={paths:["space café-é-日本-😀.txt","*.png","./-literal","space café-é-日本-😀.txt"]};

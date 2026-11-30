@@ -22,12 +22,15 @@ export async function assembleUpdateReceipt(args: unknown): Promise<UpdateReceip
         data.workingDirectory = cwd; dispatched = true;
         const observation = await captureUpdateCommand([...UPDATE_ARGV], cwd);
         data.attempt = observation.attempt; data.capture = observation.capture;
-        if (observation.capture.complete && !observation.failed && observation.attempt.state === "started" && observation.attempt.exitCode === 0) {
+        const { attempt, capture, failed } = observation;
+        // A retained prefix can cut a UTF-8 character short. It is not a completion signal.
+        if (!failed && attempt.state === "started" && attempt.terminal === "observed" &&
+            attempt.exitCode === 0 && !attempt.aborted && !attempt.timedOut && (capture.complete || capture.truncated)) {
             data.effect = "not-proven";
             return { ...updateHeader(data), ok: true, outcome: "command-completed" };
         }
         data.effect = ["started", "unknown"].includes(data.attempt.state) ? "uncertain" : "not-attempted";
-        return updateFailure(data, data.attempt.aborted ? "aborted" : data.effect === "uncertain" ? "uncertain" : "launch_failed", data.effect === "uncertain" ? "Update completion is not proven; partial workspace effects may exist." : "Update did not establish a process start.");
+        return updateFailure(data, data.attempt.aborted ? "aborted" : data.effect === "uncertain" ? "uncertain" : "launch_failed", data.effect === "uncertain" ? "Successful update completion is not proven; partial workspace effects may exist." : "Update did not establish a process start.");
     } catch {
         if (dispatched) { data.attempt = { ...emptyUpdateAttempt(), state: "unknown" }; data.capture = null; data.effect = "uncertain"; }
         return updateFailure(data, "producer_failed", "Update observation failed; no rollback or safe retry is proven.");

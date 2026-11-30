@@ -21,12 +21,14 @@ export function validateUpdateOutput(value: unknown): value is UpdateReceipt {
     if (!dto.ok && !safeUpdateText(dto.error.message)) return false;
     if (a.exitCode !== null && a.terminal !== "observed" || a.state === "not-attempted" && (a.terminal !== "not-observed" || a.exitCode !== null || a.timedOut) || a.state === "not-started" && (a.terminal !== "not-observed" || a.exitCode !== null)) return false;
     if (c) {
-        if (!d.workingDirectory || c.stdoutRetainedBytes > c.stdoutBytes || c.stderrRetainedBytes > c.stderrBytes) return false;
+        if (!d.workingDirectory || c.stdoutRetainedBytes !== Math.min(c.stdoutBytes, 65536) || c.stderrRetainedBytes !== Math.min(c.stderrBytes, 16384)) return false;
+        const droppedBytes = c.stdoutRetainedBytes < c.stdoutBytes || c.stderrRetainedBytes < c.stderrBytes;
+        if (c.truncated !== droppedBytes) return false;
         if (c.complete && (!c.validUtf8 || c.truncated || c.stdoutBytes !== c.stdoutRetainedBytes || c.stderrBytes !== c.stderrRetainedBytes || a.state !== "started" || a.terminal !== "observed" || a.exitCode === null || a.aborted || a.timedOut)) return false;
         if (a.state === "not-attempted" && (!a.aborted || c.stdoutBytes || c.stderrBytes || c.validUtf8 || c.complete)) return false;
     }
     if (dto.completeness.capture !== (c ? c.complete ? "complete" : "incomplete" : "unknown")) return false;
-    if (dto.ok && (!d.workingDirectory || !c?.complete || a.state !== "started" || a.terminal !== "observed" || a.exitCode !== 0 || a.aborted || a.timedOut)) return false;
+    if (dto.ok && (!d.workingDirectory || !(c?.complete || c?.truncated) || a.state !== "started" || a.terminal !== "observed" || a.exitCode !== 0 || a.aborted || a.timedOut)) return false;
     if (!dto.ok && dto.outcome === "uncertain" && !["started", "unknown"].includes(a.state)) return false;
     if (!dto.ok && dto.outcome === "failed" && !["not-attempted", "not-started"].includes(a.state)) return false;
     if (!dto.ok && dto.error.code === "invalid_request" && (d.workingDirectory !== null || c || a.state !== "not-attempted" || a.aborted)) return false;

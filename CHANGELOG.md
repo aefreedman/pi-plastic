@@ -7,6 +7,10 @@ and this project follows semantic versioning for public package releases.
 
 ## Unreleased
 
+### Fixed
+
+- Keep `cm update` running and drain both streams after the log retention caps are reached. Report output truncation separately from native completion and unverified workspace state.
+
 ## [0.12.0] - 2026-11-20
 
 ### Fixed

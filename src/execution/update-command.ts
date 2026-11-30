@@ -59,7 +59,8 @@ export async function captureUpdateCommand(args: string[], workdir?: string, tim
                 const key = name === "stdout" ? "stdoutBytes" : "stderrBytes";
                 capture[key] = Math.min(Number.MAX_SAFE_INTEGER, capture[key] + chunk.byteLength);
                 const available = cap - length;
-                if (chunk.byteLength > available) { capture.truncated = true; terminate(); }
+                // Discard only the excess bytes; keep draining until the native process closes.
+                if (chunk.byteLength > available) capture.truncated = true;
                 if (available > 0) { const part = Buffer.from(chunk.subarray(0, available)); parts.push(part); length += part.length; }
             };
             const error = () => { if (retired || finalized) return; failed = true; terminate(); finish(); };

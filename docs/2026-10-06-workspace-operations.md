@@ -39,7 +39,9 @@ plastic_update()
 
 Only workdir is accepted. Dispatch remains `cm update --dontmerge --noinput`, at most once, with no status/version/verification read or retry. No preview API is added.
 
-Complete exit 0, including admitted warnings, is not a verified no-op, changed-file list, workspace root, branch/head, preservation, cleanliness or merge readiness. Opaque progress is not returned as structured state. Failure stops dependent core closeout before merge/checkin.
+Retained progress is capped at 64 KiB of stdout and 16 KiB of stderr. The adapter continues draining both streams after the caps; truncation makes capture incomplete but does not stop the update or negate an otherwise successful exit 0. Timeouts, cancellation and stream failures still prevent a success receipt.
+
+Command completion is not a verified no-op, changed-file list, workspace root, branch/head, preservation, cleanliness or merge readiness. Check the loaded changeset and pending status separately when those facts matter. Opaque progress is not returned as structured state. Failure stops dependent core closeout before merge/checkin.
 
 ## undo
 

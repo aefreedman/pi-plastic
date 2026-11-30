@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { Readable } from "node:stream";
+import { spawn } from "node:child_process";
+import { PassThrough, Readable } from "node:stream";
 import { executeUpdateOutput, validateUpdateOutput } from "../src/pi/update-output";
 import { UPDATE_ARGV, emptyUpdateData } from "../src/operations/update-receipt";
 import { runWithAbortSignal } from "../src/execution/context";
@@ -37,6 +38,67 @@ for (const [stdout, stderr, code, mode, outcome] of [
         }
     }
 }
+// Use a real child with both pipes over their caps and a UTF-8 character cut by
+// the stdout cap. Writes after the cap must be drained before the child exits.
+for (const exitCode of [0, 7]) {
+    const stdout = "x".repeat(65535) + "é" + "x".repeat(50000);
+    const stderr = "y".repeat(40000);
+    const script = `
+        process.stdout.write("x".repeat(65535) + "é", () => {
+            process.stderr.write("y".repeat(40000), () => {
+                process.stdout.write("x".repeat(50000), () => { process.exitCode = ${exitCode}; });
+            });
+        });
+    `;
+    const result = await runWithAbortSignal(undefined, () => executeUpdateOutput({ workdir: process.cwd() }), {
+        spawn: (_cmd, _args, options) => spawn(process.execPath, ["-e", script], options),
+    });
+    const receipt = result.structuredContent;
+    assert(validateUpdateOutput(receipt));
+    assert.equal(receipt.ok, exitCode === 0);
+    assert.equal(receipt.outcome, exitCode === 0 ? "command-completed" : "uncertain");
+    assert.deepEqual(receipt.data.attempt, { state: "started", terminal: "observed", exitCode, aborted: false, timedOut: false });
+    assert.deepEqual(receipt.data.capture, {
+        stdoutBytes: Buffer.byteLength(stdout), stderrBytes: Buffer.byteLength(stderr),
+        stdoutRetainedBytes: 65536, stderrRetainedBytes: 16384,
+        truncated: true, complete: false, validUtf8: false,
+    });
+    assert.equal(receipt.completeness.capture, "incomplete");
+    assert.equal(receipt.data.verification, "unverified");
+    assert.equal(receipt.data.observedWorkspaceIdentity, null);
+    assert.match(result.content[0].text, /Output was truncated/);
+    const forged = structuredClone(receipt);
+    forged.data.capture!.truncated = false;
+    assert.equal(validateUpdateOutput(forged), false);
+}
+// Overflow does not mask a genuine stream failure, even with terminal exit 0.
+{
+    const kills: string[] = [];
+    const child = Object.assign(new EventEmitter(), {
+        stdout: new PassThrough(), stderr: new PassThrough(),
+        kill: (signal: string) => { kills.push(signal); return true; },
+    });
+    const result = await runWithAbortSignal(undefined, () => executeUpdateOutput({ workdir: cwd }), {
+        spawn: (() => {
+            queueMicrotask(() => {
+                child.emit("spawn");
+                child.stdout.write(Buffer.alloc(65537, 120));
+                assert.deepEqual(kills, []);
+                child.stderr.destroy(new Error("synthetic stream failure"));
+                child.stderr.once("close", () => {
+                    child.stdout.end();
+                    child.emit("close", 0, null);
+                });
+            });
+            return child;
+        }) as any,
+    });
+    assert(validateUpdateOutput(result.structuredContent));
+    assert.equal(result.structuredContent.data.attempt.exitCode, 0);
+    assert.equal(result.structuredContent.data.capture?.truncated, true);
+    assert.equal(result.structuredContent.outcome, "uncertain");
+    assert.deepEqual(kills, ["SIGTERM"]);
+}
 for (const args of [null, [], {workdir:""}, {workdir:"x".repeat(4097)}, {workdir:"\uD800"}, {workdir:"a\nb"}, {workdir:4}, {workdir:cwd,preflight:true}, {workdir:cwd,format:"json"}]) {
     calls=[];const result=await runWithAbortSignal(undefined,()=>executeUpdateOutput(args),fake(Buffer.alloc(0)));
     assert(validateUpdateOutput(result.structuredContent));assert.equal(result.structuredContent.outcome,"failed");assert.equal(calls.length,0);
@@ -47,4 +109,4 @@ assert(validateUpdateOutput(preabort.structuredContent));assert.equal(preabort.s
 const tools=await loadRegisteredTools();calls=[];
 const native=await runWithAbortSignal(undefined,()=>tools.get("plastic_update")!.execute("update-fixture",{},undefined,undefined,{cwd}),fake(Buffer.alloc(0)));
 assert(validateUpdateOutput(native.structuredContent));assert.equal(native.structuredContent.data.workingDirectory,cwd);assert.equal(calls.length,1);
-console.log("PASS: update native/core intent, opaque completion/warnings, uncertain/nonstart failures, closed semantics, input/preabort/context and one-command counts");
+console.log("PASS: update native/core intent, both-stream overflow with real exit 0/nonzero, stream failure, opaque warnings, uncertain/nonstart failures, closed semantics, input/preabort/context and one-command counts");
