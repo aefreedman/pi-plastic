@@ -41,7 +41,7 @@ Restart existing Pi processes after installation or source changes. User-scope i
 
 ## Start with inspection
 
-Open Pi in the intended Plastic workspace and ask it to inspect pending changes. The default balanced mode starts with `plastic_status`, `plastic_currentBranch`, and `plastic_tool_search` active.
+Open Pi in the intended Plastic workspace and ask it to inspect pending changes. The default balanced mode starts with `plastic_status`, `plastic_currentBranch`, `plastic_diff`, and `plastic_tool_search` active. In codemode, use `api("plastic")` to inspect the available tools.
 
 These are tool calls inside Pi, not shell commands:
 

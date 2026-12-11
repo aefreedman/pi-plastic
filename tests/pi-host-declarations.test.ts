@@ -100,7 +100,7 @@ try {
   session.subscribe((event: any) => { if (event.type === "tool_execution_end") events.push(event); });
   await session.prompt("Inspect the existing Plastic declarations");
   const result = session.messages.filter((m: any) => m.role === "toolResult").at(-1);
-  assert.equal(result.isError, false);
+  assert.equal(result.isError, false, JSON.stringify(result.content).slice(0, 350));
   const output = result.content.filter((p: any) => p.type === "text").map((p: any) => p.text).join("\n");
   assert.match(output, /Script completed/);
   const jsonLine = output.split("\n").find(line => line.startsWith('{"plastic_status":'));
@@ -134,6 +134,19 @@ try {
   assert.deepEqual(events.map(e => e.toolName), ["codemode"]);
   assert.equal(await readFile(join(fixture, "calls.jsonl"), "utf8"), "", "describeTool must not execute SCM commands");
   console.log(`PASS: real Pi ${config.VERSION} file-loaded declarations; integer/numeric, string length and array bounds; no input patterns/defaults, zero SCM calls/network`);
+
+  session.dispose();
+  process.env.PI_PLASTIC_TOOL_LOADING_MODE = "balanced";
+  ({ session } = await createAgentSessionFromServices({ services: await createServices(), sessionManager: SessionManager.inMemory(fixture), model: modelRuntime.getModel("plastic-local", "fixture")!, thinkingLevel: "off" }));
+  await session.bindExtensions({ onError: (error: unknown) => { throw error; } });
+  session.setActiveToolsByName([...session.getActiveToolNames(), "codemode"]);
+  assert(session.getCallableToolNames().includes("plastic_diff"));
+  assert(!session.getCallableToolNames().includes("plastic_checkin"));
+  code = 'text(await api("plastic"));';
+  await session.prompt("Inspect the balanced Plastic namespace");
+  const catalog = session.messages.filter((m: any) => m.role === "toolResult").at(-1);
+  assert.match(JSON.stringify(catalog.content), /plastic_diff/);
+  assert.doesNotMatch(JSON.stringify(catalog.content), /plastic_checkin/);
 
   // Dynamic loader behavior through actual host reload/tree/persisted resume.
   process.env.PI_PLASTIC_TOOL_LOADING_MODE = "loader-only";
@@ -177,6 +190,7 @@ try {
     ({ session } = await createAgentSessionFromServices({ services: explicitServices, sessionManager: SessionManager.inMemory(fixture), model: modelRuntime.getModel("plastic-local", "fixture")!, thinkingLevel: "off", tools: ["plastic_branchDelete"] }));
     await session.bindExtensions({ onError: (error: unknown) => { throw error; } });
     assert.deepEqual(session.getActiveToolNames(), ["plastic_branchDelete"], `${mode}: respect explicit selection, including excluded loader`);
+    assert(!session.getCallableToolNames().includes("plastic_diff"));
     await session.reload();
     assert.deepEqual(session.getActiveToolNames(), ["plastic_branchDelete"], `${mode}: reload respects explicit selection`);
     session.dispose();

@@ -7,6 +7,11 @@ and this project follows semantic versioning for public package releases.
 
 ## Unreleased
 
+### Changed
+
+- Inspect pending changes with `plastic_diff` without a loader call in balanced mode. Use `api("plastic")` in Pi codemode to inspect available tools. Explicit tool selections still apply.
+- Route “review pending changes” to text diff inspection rather than review mutations.
+
 ## [0.12.2] - 2026-11-30
 
 ### Fixed

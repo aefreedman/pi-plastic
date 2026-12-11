@@ -51,6 +51,7 @@ const reviewWorkflowActions = {"codeReviewReviewerAdd": "reviewer-add", "codeRev
 
 export function registerPlasticTools(pi: ExtensionAPI, extensionSourcePath: string) {
   const exportNames = getRegisteredPlasticExportNames();
+  const namespace = { name: "plastic", description: "Plastic SCM: inspect workspaces and diffs; use plastic_tool_search for more operations." };
   const initiallyInactive = getInitiallyInactivePlasticTools(getPlasticToolLoadingMode());
   const coreDescriptions = new Map<string, string>();
   for (const exportName of exportNames) {
@@ -63,6 +64,7 @@ export function registerPlasticTools(pi: ExtensionAPI, extensionSourcePath: stri
     const config = TOOL_CONFIG[exportName] ?? {};
     pi.registerTool({
       name: toToolName(exportName),
+      namespace,
       defaultActive: !initiallyInactive.has(toToolName(exportName)),
       label: toToolName(exportName),
       description: coreTool.description ?? toToolName(exportName),
@@ -115,6 +117,7 @@ export function registerPlasticTools(pi: ExtensionAPI, extensionSourcePath: stri
 
   pi.registerTool({
     name: PLASTIC_TOOL_SEARCH_NAME,
+    namespace,
     defaultActive: getPlasticToolLoadingMode() !== "all-active",
     label: "Plastic Tool Search",
     description: "Search and enable Plastic SCM / Unity Version Control tools for workspace status and sync, changes and checkins, text-only diffs and patches, branches and merges, shelvesets, code reviews, merge requests, and workspaces.",

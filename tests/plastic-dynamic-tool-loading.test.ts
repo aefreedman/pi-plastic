@@ -97,6 +97,7 @@ async function main(): Promise<void> {
   }
   assert.deepEqual(searchPlasticTools({ query: "find existing code reviews" }).map((match) => match.name), ["plastic_codeReviewFind"], "contextual review discovery should select the smallest sufficient query tool");
   assert.deepEqual(searchPlasticTools({ query: "what changed" }).map((match) => match.name), ["plastic_status"], "changed-file questions should route to status rather than GUI-capable diff commands");
+  assert.deepEqual(searchPlasticTools({ query: "review pending changes" }).map(match => match.name), ["plastic_diff"]);
   const diffMatches = searchPlasticTools({ query: "diff" }).map((match) => match.name);
   assert.deepEqual(diffMatches, ["plastic_diff"]);
   for(const query of ["workspace diff","pending review","compare revisions"]) assert.deepEqual(searchPlasticTools({query}).map(m=>m.name),["plastic_diff"]);

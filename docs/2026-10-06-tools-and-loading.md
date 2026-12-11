@@ -29,7 +29,7 @@ Set `PI_PLASTIC_TOOL_LOADING_MODE` before starting Pi:
 
 | Mode | Initial package tools | Use |
 |---|---|---|
-| `balanced` | Loader, `plastic_status`, `plastic_currentBranch` | Default; inspect first and activate task capabilities as needed |
+| `balanced` | Loader, `plastic_status`, `plastic_currentBranch`, `plastic_diff` | Default; inspect first and activate task capabilities as needed |
 | `loader-only` | Loader | Maximum initial schema reduction |
 | `all-active` | All core tools; loader omitted from the active set | Controlled comparison or intentional full exposure |
 

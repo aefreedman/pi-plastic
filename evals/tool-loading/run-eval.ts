@@ -32,7 +32,7 @@ const MODEL_PATTERN = /^openai-codex\/gpt-5\.6-(luna|terra|sol)(:(off|minimal|lo
 const LOADER = "plastic_tool_search";
 const ACTIVE_BY_CONDITION: Record<Condition, readonly string[]> = {
   "all-active": ["*"],
-  balanced: [LOADER, "plastic_status", "plastic_currentBranch"],
+  balanced: [LOADER, "plastic_status", "plastic_currentBranch", "plastic_diff"],
   "loader-only": [LOADER],
 };
 
