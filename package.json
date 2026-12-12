@@ -1,6 +1,6 @@
 {
   "name": "@aefree/pi-plastic",
-  "version": "0.12.3",
+  "version": "0.12.4",
   "type": "module",
   "engines": {
     "node": ">=22.19.0"
