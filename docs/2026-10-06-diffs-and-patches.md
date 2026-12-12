@@ -39,7 +39,7 @@ All modes return a closed versioned action diff envelope independent of text/JSO
 
 Loaded ownership comes from strict UTF-8 status/fileinfo/ls observations: a genuine qualified file revision ID, repository/server agreement, and exported bytes matching loaded metadata's MD5/SHA1 hash.
 
-- Deleted files use the frozen loaded root tree deliberately.
+- Deleted files and verified root-workspace checkouts (`CO`, `CO+CH`) use the frozen loaded root tree. A checkout must agree with `fileinfo` and root ownership; live `ls` placeholder IDs are never used as revisions.
 - Local moves use observed OldPath metadata.
 - Added and explicitly selected private files use an intentional empty base; added-empty is distinct from unchanged.
 - Unavailable/nodata/unsupported ownership fails, never becomes an empty side.

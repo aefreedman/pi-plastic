@@ -23,18 +23,19 @@ const file=join(root,"Tracked 日本-é-😀.txt"), original=Buffer.from("base\
 const hash=createHash("md5").update(original).digest("base64");
 let rows:{path:string;code:string;old?:string;directory?:boolean;binary?:boolean}[]=[],calls:string[][]=[];
 let abortComparison:AbortController|undefined,lastContent="";
+let checkout=false,placeholder=false,foreignRoot=false;
 let badHash=false,badOwnership=false,foreignOwnership=false,badInfo=false,badLs=false,infoType="txt",catFailure=false,catOversize=false,statusFailure=false,deletedRep=false,lookup=file;
 const records=()=>rows.map(r=>`<Change><Type>${r.code}</Type><Path>${esc(r.path)}</Path><OldPath>${esc(r.old??"")}</OldPath><RevisionType>${r.directory?"enDirectory":r.binary?"enBinaryFile":"enTextFile"}</RevisionType></Change>`).join("");
-const status=()=>`<?xml version="1.0" encoding="utf-8"?><StatusOutput><WorkspaceStatus><Status><RepSpec><Server>example-id@cloud</Server><Name>Example Repository</Name></RepSpec><Changeset>7</Changeset></Status></WorkspaceStatus><WkConfigType>Branch</WkConfigType><WkConfigName>/main</WkConfigName><Changes>${records()}</Changes></StatusOutput>`;
-const info=()=>`<?xml version="1.0" encoding="utf-8"?><FileInfos><FileInfo><ClientPath>${esc(lookup)}</ClientPath><ServerPath>/Tracked.txt</ServerPath><RevisionChangeset>3</RevisionChangeset><Status>${deletedRep?"deleted":"controlled"}</Status><Type>${infoType}</Type><Hash>${hash}</Hash><RepSpec>${deletedRep?"":"Example Repository@example@cloud"}</RepSpec></FileInfo></FileInfos>`;
-const ls=()=>`<?xml version="1.0" encoding="utf-8"?><LsResults><LsItems><LsItem><ItemId>9</ItemId><Changeset>3</Changeset><RevId>17</RevId><ParentRevId>16</ParentRevId><Type>txt</Type><Size>5</Size><Hash>${badHash?"AAAAAAAAAAAAAAAAAAAAAA==":hash}</Hash><HashAlgorithm>MD5</HashAlgorithm><CurrentPath>${esc(deletedRep?"/Tracked.txt":lookup)}</CurrentPath><WkPath>${esc(lookup)}</WkPath><Repository>rep:Example Repository@${foreignOwnership?"other@cloud":"example@cloud"}</Repository><Server>${badOwnership||foreignOwnership?"other@cloud":"example@cloud"}</Server></LsItem></LsItems></LsResults>`;
+const status=()=>`<?xml version="1.0" encoding="utf-8"?><StatusOutput><WorkspaceStatus><Status><RepSpec><Server>${checkout&&!foreignRoot?"example":"example-id"}@cloud</Server><Name>Example Repository</Name></RepSpec><Changeset>7</Changeset></Status></WorkspaceStatus><WkConfigType>Branch</WkConfigType><WkConfigName>/main</WkConfigName><Changes>${records()}</Changes></StatusOutput>`;
+const info=()=>`<?xml version="1.0" encoding="utf-8"?><FileInfos><FileInfo><ClientPath>${esc(lookup)}</ClientPath><ServerPath>/Tracked.txt</ServerPath><RevisionChangeset>3</RevisionChangeset><Status>${deletedRep?"deleted":checkout?"checked-out":"controlled"}</Status><Type>${infoType}</Type><Hash>${hash}</Hash><RepSpec>${deletedRep?"":"Example Repository@example@cloud"}</RepSpec></FileInfo></FileInfos>`;
+const ls=(invalidRevision=placeholder)=>`<?xml version="1.0" encoding="utf-8"?><LsResults><LsItems><LsItem><ItemId>9</ItemId><Changeset>${invalidRevision?-1:3}</Changeset><RevId>${invalidRevision?-1:17}</RevId><ParentRevId>16</ParentRevId><Type>txt</Type><Size>5</Size><Hash>${badHash?"AAAAAAAAAAAAAAAAAAAAAA==":hash}</Hash><HashAlgorithm>MD5</HashAlgorithm><CurrentPath>${esc(deletedRep||checkout?"/Tracked.txt":lookup)}</CurrentPath><WkPath>${esc(lookup)}</WkPath><Repository>rep:Example Repository@${foreignOwnership?"other@cloud":"example@cloud"}</Repository><Server>${badOwnership||foreignOwnership?"other@cloud":"example@cloud"}</Server></LsItem></LsItems></LsResults>`;
 const spawn=((_exe:string,args:string[])=>{
  calls.push(args);const c=Object.assign(new EventEmitter(),{stdout:new PassThrough(),stderr:new PassThrough(),kill:()=>true});
  queueMicrotask(async()=>{try{
   let output="",exit=0;
   if(args[0]==="status"){output=status();if(statusFailure)exit=1;}
   else if(args[0]==="fileinfo") {assert.equal(args[1],lookup);output=badInfo?"PRIVATE_FILEINFO_XML":info();}
-  else if(args[0]==="ls")output=badLs?"PRIVATE_LS_XML":ls();
+  else if(args[0]==="ls")output=badLs?"PRIVATE_LS_XML":ls(placeholder||(checkout&&args[1]===lookup));
   else if(args[0]==="cat"){if(catFailure)exit=1;else await writeFile(args[2].slice(7),catOversize?Buffer.alloc(4*1024*1024+1):original,{flag:"wx"});}
   else {assert.equal(args[0],"-u");const l=await readFile(args[1]),r=await readFile(args[2]);
    if(!l.equals(r)){exit=1;const lines=(b:Buffer)=>b.length?b.toString("utf8").replace(/\n$/,"").split("\n"):[];const a=lines(l),b=lines(r);
@@ -56,6 +57,24 @@ try{
  let p=await invoke({mode:"file",path:file});assert(p.ok,JSON.stringify({receipt:p,calls}));assert.equal(p.data.status,"unchanged");assert.equal(p.data.left.identity.revisionId,"17");assert.equal(p.data.left.identity.server,"example@cloud");assert.equal(p.data.left.selector,"revid:17@rep:Example Repository@repserver:example@cloud");assert(!calls.some(c=>c[0]==="version"));
  p=await invoke({mode:"file",path:file,revision:"revid:17"});assert(p.ok);assert.equal(p.data.left.identity,null);assert(!calls.some(c=>["status","fileinfo","ls"].includes(c[0])));
  await writeFile(file,"local\n");rows=[{path:file,code:"CH"}];p=await invoke({mode:"file",path:file});assert(p.ok);assert.equal(p.data.pendingKind,"changed");assert.equal(p.data.status,"changed");assert.match(p.data.excerpt.text,/\+local/);
+ for(const code of ["CO","CO+CH"]){
+  rows=[{path:file,code}];checkout=true;
+  await writeFile(file,code==="CO"?original:"local\n");
+  p=await invoke({mode:"file",path:file});assert(p.ok,JSON.stringify(p.error));
+  assert.equal(p.data.status,code==="CO"?"unchanged":"changed");
+  assert.equal(p.data.left.identity.revisionId,"17");
+  assert.deepEqual(calls.filter(c=>c[0]==="ls"),[["ls","/Tracked.txt","--tree=cs:7@Example Repository@example@cloud","--xml","--encoding=utf-8"]]);
+  rows.push({path:join(root,"added.txt"),code:"AD"});await writeFile(rows[1].path,"added\n");
+  p=await invoke({mode:"workspace",allPending:true});assert(p.ok);assert.equal(p.data.outcomes.length,2);
+  assert(p.data.outcomes.some((o:any)=>o.comparison?.left.identity?.revisionId==="17"));
+  await rm(rows.pop()!.path);
+ }
+ for(const fault of ["hash","owner","placeholder","root","state"]){
+  foreignRoot=fault==="root";badHash=fault==="hash";foreignOwnership=fault==="owner";placeholder=fault==="placeholder";checkout=fault!=="state";
+  p=await invoke({mode:"file",path:file});assert.equal(p.error.code,placeholder?"base_unavailable":"base_changed");
+  assert(!calls.some(c=>c[0]==="cat"));assert.equal(calls.filter(c=>c[0]==="ls").length,checkout&&!foreignRoot?1:0);
+ }
+ rows=[{path:file,code:"CH"}];
  badHash=true;p=await invoke({mode:"file",path:file});assert.equal(p.error.code,"base_changed");assert(!calls.some(c=>c[0]==="cat"));badHash=false;
  badOwnership=true;p=await invoke({mode:"file",path:file});assert.equal(p.error.code,"base_unavailable");assert.match(p.error.message,/ls XML/);assert(!p.error.message.includes("other@cloud"));badOwnership=false;
  foreignOwnership=true;p=await invoke({mode:"file",path:file});assert.equal(p.error.code,"base_changed");assert.match(p.error.message,/repository\/server/);assert(!p.error.message.includes("other@cloud"));foreignOwnership=false;

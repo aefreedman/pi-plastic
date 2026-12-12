@@ -22,6 +22,7 @@ const baseMessages = {
     "fileinfo-profile": "Loaded-base fileinfo XML is unsupported or malformed. Retain sanitized producer evidence; no baseline was guessed.",
     "fileinfo-path": "Loaded-base fileinfo path does not match the requested workspace path. No baseline was selected.",
     "fileinfo-type": "Loaded-base fileinfo item type is unsupported. No baseline was selected.",
+    "checkout-state": "Loaded checkout metadata conflicts with pending status. No baseline was selected.",
     "deletion-state": "Loaded deletion metadata conflicts with pending status. No empty baseline was substituted.",
     "ls-command": "Loaded-base ls observation failed. No baseline was selected; inspect command/capture state before another attempt.",
     "ls-profile": "Loaded-base ls XML is unsupported or malformed. Retain sanitized producer evidence; no baseline was guessed.",
@@ -94,15 +95,19 @@ async function base(path:string,cwd:string,snapshot:DiffPendingSnapshot,item:Dif
         const info=parseLoadedFileInfo(await xmlCommand(["fileinfo",path,"--fields=ClientPath,ServerPath,RevisionChangeset,Hash,RepSpec,Status,Type","--xml","--encoding=utf-8"],cwd,"base"));
         if(key(info.clientPath)!==key(path))return fail("base_unavailable","base","fileinfo-path");
         if(!["txt","bin","file"].includes(info.type.toLowerCase()))return fail("base_unavailable","base","fileinfo-type");
-        // DE removes live-tree membership/RepSpec. Deliberately inspect the
-        // frozen loaded root tree, never retry a failed live-tree lookup or
-        // guess a parent owning repository. Require loaded changeset/hash match.
+        // DE removes live-tree membership. For checkouts, live ls reports
+        // placeholder RevId/Changeset (-1). Select the frozen root tree up
+        // front, never as a retry or a guess at a linked repository's base.
         const deleted=item?.code==="DE";
+        const checkout=item?.code==="CO"||item?.code==="CO+CH";
         if(deleted&&info.status!=="deleted")return fail("base_changed","base","deletion-state");
-        const query=deleted?["ls",info.serverPath,"--tree=cs:"+snapshot.changeset+"@"+snapshot.repository+"@"+snapshot.server,"--xml","--encoding=utf-8"]:["ls",path,"--xml","--encoding=utf-8"];
+        if(checkout&&info.status!=="checked-out")return fail("base_changed","base","checkout-state");
+        if(checkout&&info.repSpec!==snapshot.repository+"@"+snapshot.server)return fail("base_changed","base","ownership-mismatch");
+        const frozen=deleted||checkout;
+        const query=frozen?["ls",info.serverPath,"--tree=cs:"+snapshot.changeset+"@"+snapshot.repository+"@"+snapshot.server,"--xml","--encoding=utf-8"]:["ls",path,"--xml","--encoding=utf-8"];
         phase="ls-profile";
         const row=parseLoadedLs(await xmlCommand(query,cwd,"base"));
-        if(deleted?row.path!==info.serverPath:key(row.path)!==key(path))return fail("base_changed","base","ls-path");
+        if(frozen?row.path!==info.serverPath:key(row.path)!==key(path))return fail("base_changed","base","ls-path");
         if(row.changeset!==info.changeset||row.hash!==info.hash)return fail("base_changed","base","revision-mismatch");
         if(!deleted&&info.repSpec!==row.repository+"@"+row.server)return fail("base_changed","base","ownership-mismatch");
         const selector="revid:"+row.revisionId+"@rep:"+row.repository+"@repserver:"+row.server;

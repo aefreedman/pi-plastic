@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows semantic versioning for public package releases.
 
+## Unreleased
+
+### Fixed
+
+- Compare checked-out files against their verified loaded revision in file and workspace diffs, even when live `cm ls` reports placeholder revision IDs.
+
 ## [0.12.3] - 2026-12-11
 
 ### Changed
