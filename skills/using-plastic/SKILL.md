@@ -7,6 +7,10 @@ description: Use when an agent needs Unity Version Control (Plastic SCM) to insp
 
 Prefer `plastic_*` tools. Use `plastic_tool_search` to activate the capability you need, then use the tool's declared arguments. If the package doesn't expose a needed command, use installed `cm` help and an explicit noninteractive CLI call, subject to the rules below.
 
+## Searching workspace files
+
+For broad source searches, start at the selected Plastic workspace root, not a parent coordination directory. If both files exist, use `rg --ignore-file ignore.conf --ignore-file cloaked.conf -e PATTERN -- PATH`. Omit missing files. Ripgrep interprets these as Git-style patterns, not native Plastic rules. For unexpected misses, retry without those filters in a narrow scope. Verify tracking state with Plastic, not search results.
+
 ## Rules that apply to every task
 
 - Inspect the exact workspace and selectors before mutating. Tool availability is not user authorization. Preserve native repository qualifiers; don't guess a branch, revision, or review ID from formatted output.

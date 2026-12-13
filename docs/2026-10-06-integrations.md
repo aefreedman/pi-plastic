@@ -28,19 +28,9 @@ Selector changes and successful same-workspace Plastic tools refresh the status;
 
 The extension owns only the plastic-branch status key. It does not replace Pi's footer or suppress Git status; both can appear in nested workspaces.
 
-## File-discovery filter
+## Workspace searches
 
-When independently loaded `@aefree/pi-file-discovery` is present, session startup registers the advisory plastic.ignore-files filter through the package-qualified capability-registry rendezvous key. Separate package module roots are supported; Plastic does not import a sibling package instance from its own root.
-
-For each requested root, the filter reads ignore.conf/cloaked.conf only from its nearest Plastic workspace and supplies readable files as ripgrep ignores, without replacing native ripgrep/Git-ignore behavior.
-
-- Effective records declare filterDecision applied, decision code plastic_ignore_files_applied, and the workspace filterBoundary.
-- A root is emitted only with at least one readable ignore/cloak file.
-- No-op roots are omitted from mixed requests; no effective records means not_applicable.
-- Missing/malformed/unavailable data degrades to generic discovery. The discovery package owns execution hygiene/disclosure.
-- No workflow guidance or Plastic readiness query is registered by this filter.
-
-Without file discovery, Plastic tools and the skill still load; no filter registry is created. This advisory filter is not an access-control boundary or proof that excluded files are inaccessible.
+For broad source searches, start at the selected Plastic workspace root, not a parent coordination directory. If both files exist, use `rg --ignore-file ignore.conf --ignore-file cloaked.conf -e PATTERN -- PATH`. Omit missing files. Ripgrep interprets these as Git-style patterns, not native Plastic rules. For unexpected misses, retry without those filters in a narrow scope. Verify tracking state with Plastic, not search results.
 
 ## Bash guards
 

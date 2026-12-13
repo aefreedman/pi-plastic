@@ -11,7 +11,7 @@ Use it to inspect a workspace, review changes without opening a GUI, and perform
 - **Text-only diffs and generated review patches**, with explicit scope and bounded output.
 - **Agent-driven server conflict resolution:** inspect conflicts, validate merged files, and submit per-file JSON decisions without a merge UI.
 - **Truthful mutation receipts:** command completion, observed identities, partial effects, and uncertainty stay separate.
-- **Pi integration:** compact tool displays, a Plastic branch footer, Bash guards, and optional Plastic ignore/cloak filtering for file discovery.
+- **Pi integration:** compact tool displays, a Plastic branch footer, Bash guards, and guidance for workspace-aware `rg` searches.
 - **The `using-plastic` skill**, with task-specific references loaded only when needed.
 
 ## Install
@@ -65,7 +65,7 @@ XML status is opt-in and has Windows CM11 source validation. Pick the status sou
 | Merge or close out a branch | [Merging](docs/2026-10-06-merging.md) |
 | Compare changes or generate a patch | [Diffs and patches](docs/2026-10-06-diffs-and-patches.md) |
 | Save/apply a shelf or create/update a review | [Shelvesets and reviews](docs/2026-10-06-shelvesets-and-reviews.md) |
-| Understand the footer, displays, or file-discovery integration | [Integrations](docs/2026-10-06-integrations.md) |
+| Understand the footer, displays, or workspace searches | [Integrations](docs/2026-10-06-integrations.md) |
 | Work on the package or consume its structured API | [Development](docs/2026-10-06-development.md) |
 
 The [documentation index](docs/README.md) routes by task and by tool. Agents should read the relevant page or section, not the whole manual. For operational workflows, start with [the skill](skills/using-plastic/SKILL.md).

@@ -124,6 +124,7 @@ export function registerPlasticTools(pi: ExtensionAPI, extensionSourcePath: stri
     promptSnippet: "Use plastic_tool_search to find and enable Plastic SCM capabilities that are not active.",
     promptGuidelines: [
       "Use plastic_tool_search before a Plastic SCM action when an appropriate plastic_* tool is not active. Inspect exact mutation targets. Do not preflight routinely: use preflight for ambiguous or broad scope, moved/deleted path rewriting, compound operations, or an explicit preview request.",
+      "For broad searches in a Plastic workspace, run rg from its root with --ignore-file for each applicable ignore.conf and cloaked.conf unless investigating excluded files.",
     ],
     parameters: Type.Object({
       query: Type.Optional(Type.String({ description: "Capability or workflow to search for." })),

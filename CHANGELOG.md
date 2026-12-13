@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows semantic versioning for public package releases.
 
+## Unreleased
+
+### Changed
+
+- Removed the optional `pi-file-discovery` filter. Existing installations of that package no longer receive automatic Plastic ignore rules. The tool prompt and skill now explain how to apply them with `rg`.
+
 ## [0.12.4] - 2026-12-12
 
 ### Fixed
