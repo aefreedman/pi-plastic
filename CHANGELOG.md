@@ -7,6 +7,8 @@ and this project follows semantic versioning for public package releases.
 
 ## Unreleased
 
+## [0.13.1] - 2026-12-18
+
 ### Fixed
 
 - Apply Bash diff and unsafe merge guards to raw `unity plastic` and `unity uvcs` commands, without treating `unity vcs` as native Plastic. Document Unity CLI 1.4 setup recovery and review scope.
