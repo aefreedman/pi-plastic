@@ -1,5 +1,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import {
+  CM_EXECUTABLE,
+  parseCmInvocation,
   commandMatches,
   stripAssignments,
   stripLeadingWrappers,
@@ -8,9 +10,8 @@ import {
 const BLOCK_MESSAGE =
   "`cm diff` is blocked in Pi because it can launch a GUI window and hang CLI automation. Use `plastic_status` when only changed paths are needed. Do not diff routinely; when change-boundary evidence is necessary, use `plastic_diff` with explicit mode=file, revisions, or workspace and bounded scope.";
 
-const CM_EXECUTABLE = String.raw`(?:"(?:[^"]*[\\/])?cm(?:\.exe)?"|'(?:[^']*[\\/])?cm(?:\.exe)?'|(?:[^"'\s]*[\\/])?cm(?:\.exe)?)`;
 const DIFF_SUBCOMMAND = String.raw`(?:diff|differences)`;
-const DIRECT_CM_DIFF = new RegExp(String.raw`^(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*${CM_EXECUTABLE}\s+["']?${DIFF_SUBCOMMAND}["']?(?:\s|$)`, "i");
+const DIRECT_CM_DIFF = /^["']?(?:diff|differences)["']?(?:\s|$)/i;
 const POWERSHELL_START_PROCESS_CM_DIFF = new RegExp(String.raw`^(?:start-process|saps|start)\s+(?:-filepath\s+)?${CM_EXECUTABLE}(?=[\s;]|$)[\s\S]*?-argumentlist\s+(?:["'][^"']*${DIFF_SUBCOMMAND}[^"']*["']|${DIFF_SUBCOMMAND}(?:\s|,|$))`, "i");
 const POWERSHELL_INVOKE_EXPRESSION_CM_DIFF = new RegExp(String.raw`^(?:invoke-expression|iex)\s+["'][^"']*${CM_EXECUTABLE}\s+${DIFF_SUBCOMMAND}(?:\s|["'])`, "i");
 
@@ -19,10 +20,8 @@ function isBashToolCall(event: { toolName?: string }): event is { toolName: "bas
 }
 
 function segmentRunsCmDiff(segment: string): boolean {
-  // cmd.exe removes caret escaping before dispatching the command.
-  const normalized = segment.replace(/\^(?=.)/g, "");
-  const stripped = stripLeadingWrappers(stripAssignments(normalized));
-  return DIRECT_CM_DIFF.test(stripped)
+  const { normalized, stripped, args } = parseCmInvocation(segment);
+  return DIRECT_CM_DIFF.test(args)
     || POWERSHELL_START_PROCESS_CM_DIFF.test(normalized)
     || POWERSHELL_START_PROCESS_CM_DIFF.test(stripped)
     || POWERSHELL_INVOKE_EXPRESSION_CM_DIFF.test(stripped);

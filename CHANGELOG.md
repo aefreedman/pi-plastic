@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows semantic versioning for public package releases.
 
+## Unreleased
+
+### Fixed
+
+- Apply Bash diff and unsafe merge guards to raw `unity plastic` and `unity uvcs` commands, without treating `unity vcs` as native Plastic. Document Unity CLI 1.4 setup recovery and review scope.
+
 ## [0.13.0] - 2026-12-13
 
 ### Changed

@@ -1,4 +1,5 @@
 import bashCmDiffGuard, { __bashCmDiffGuardInternals } from "../extensions/bash-cm-diff-guard.ts";
+import { __bashCmMergeGuardInternals } from "../extensions/bash-cm-merge-guard.ts";
 
 const assert = (condition: boolean, message: string): void =>
 {
@@ -67,6 +68,35 @@ const main = async (): Promise<void> =>
     expectAllowed("git diff --stat");
     expectAllowed("zsh -lc \"cm status\"");
     expectAllowed("printf 'cm diff is unsafe\\n'");
+
+    const unsafeMerge = __bashCmMergeGuardInternals.commandRunsUnsafeCmMerge;
+    for (const prefix of ["cm", "unity plastic", "unity uvcs", String.raw`"C:\Program Files\Unity CLI\Unity.exe" 'plastic'`, "env X=1 command /opt/bin/unity uvcs"])
+    {
+        expectBlocked(`${prefix} diff cs:42`);
+        expectBlocked(`${prefix} 'differences' cs:42`);
+        expectAllowed(`${prefix} status diff`);
+        const merge = `${prefix} merge br:/main`;
+        assert(!unsafeMerge(merge), `Expected preview allowed: ${merge}`);
+        assert(unsafeMerge(`${merge} --merge`), `Expected interactive merge blocked: ${merge}`);
+        assert(unsafeMerge(`${merge} --merge --ks`), `Expected policy alone blocked: ${merge}`);
+        const apply = `${merge} --merge --nointeractiveresolution`;
+        assert(unsafeMerge(apply), `Expected missing policy blocked: ${apply}`);
+        for (const policy of ["--mergetype=try", "--ks", "--kd", "--keepsource", "--keepdestination", "--automaticresolution=all-src", "--automaticresolution=all-dst"])
+        {
+            assert(!unsafeMerge(`${apply} ${policy}`), `Expected safe merge allowed: ${apply} ${policy}`);
+        }
+    }
+    expectBlocked("pwsh -Command \"Start-Process unity -ArgumentList 'plastic','diff','cs:42'\"");
+    expectBlocked("pwsh -Command \"iex 'unity uvcs diff cs:42'\"");
+    expectAllowed("pwsh -Command \"Start-Process unity -ArgumentList 'vcs','diff'\"");
+    expectBlocked('cmd /c "unity.exe uvcs d^iff cs:42"');
+    expectBlocked('bash -lc "unity plastic differences cs:42"');
+    assert(unsafeMerge('pwsh -Command "unity uvcs merge br:/main --merge"'), "Expected wrapped unsafe merge blocked");
+    for (const prefix of ["unity vcs", "unity vcs uvcs", "unity help plastic", "unity --quiet uvcs", "unity --format json plastic", "unity plastic --format json", "unity UVCS", "unity uvcsx", "notunity plastic", "echo unity uvcs"])
+    {
+        expectAllowed(`${prefix} diff`);
+        assert(!unsafeMerge(`${prefix} merge --merge`), `Not a raw cm invocation: ${prefix}`);
+    }
 
     let toolCallHandler: ((event: any, ctx: any) => Promise<unknown>) | undefined;
     let userBashHandler: ((event: any, ctx: any) => Promise<unknown>) | undefined;

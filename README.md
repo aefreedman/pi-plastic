@@ -72,7 +72,7 @@ The [documentation index](docs/README.md) routes by task and by tool. Agents sho
 
 ## Important safety behavior
 
-- Prefer `plastic_*` tools. Raw `cm diff` / `cm differences` and unsafe interactive merge commands are blocked by the loaded Bash guards.
+- Prefer `plastic_*` tools. The loaded Bash guards recognize `cm diff` / `cm differences` and unsafe merge applies, including raw `unity plastic` and `unity uvcs` forwarding. See [Unity CLI and UVCS setup](docs/2026-10-06-setup.md#unity-cli-and-uvcs).
 - Mutations do **not** require package-owned approval tokens or UI confirmation. The agent must still have user authorization and inspect the intended scope.
 - A completed command is not automatically a verified effect. Read the receipt before chaining calls; after an uncertain mutation, inspect state rather than blindly retrying.
 - The tool reports supported facts and unknowns; the agent chooses further investigation or resolution within the user's authorization. No universal rollback, conflict-resolution, or cross-platform guarantee is implied.
